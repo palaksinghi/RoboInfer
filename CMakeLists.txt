@@ -14,6 +14,7 @@ add_library(roboinfer
     src/io.cpp
     src/memory_pool.cpp
 )
+
 target_include_directories(roboinfer PUBLIC include)
 target_link_libraries(roboinfer PUBLIC Threads::Threads)
 add_executable(test_tensor tests/test_tensor.cpp)
@@ -45,3 +46,6 @@ target_link_libraries(benchmark_matmul PRIVATE roboinfer)
 
 add_executable(test_memory_pool tests/test_memory_pool.cpp)
 target_link_libraries(test_memory_pool roboinfer)
+
+add_executable(benchmark_memory_pool benchmarks/benchmark_memory_pool.cpp)
+target_link_libraries(benchmark_memory_pool roboinfer)
