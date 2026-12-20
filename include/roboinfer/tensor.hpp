@@ -8,11 +8,20 @@ namespace roboinfer {
 
 class Tensor {
 private:
-    std::vector<float> data_;
+    float* data_;
     std::vector<std::size_t> shape_;
+    std::size_t size_;
 
 public:
     Tensor(const std::vector<std::size_t>& shape);
+
+    ~Tensor();
+
+    Tensor(const Tensor& other);
+    Tensor& operator=(const Tensor& other);
+
+    Tensor(Tensor&& other) noexcept;
+    Tensor& operator=(Tensor&& other) noexcept;
 
     const std::vector<std::size_t>& shape() const;
     std::size_t size() const;

@@ -1,31 +1,86 @@
 #include "roboinfer/tensor.hpp"
+#include "roboinfer/memory_pool.hpp"
+
 #include <stdexcept>
 #include <limits>
+#include <utility>
 
 namespace roboinfer {
 
 Tensor::Tensor(const std::vector<std::size_t>& shape)
-    : shape_(shape) {
+    : data_(nullptr), shape_(shape), size_(1) {
 
     if (shape.empty()) {
         throw std::invalid_argument("Tensor shape cannot be empty");
     }
-
-    std::size_t total = 1;
 
     for (std::size_t dimension : shape) {
         if (dimension == 0) {
             throw std::invalid_argument("Tensor dimensions cannot be zero");
         }
 
-        if (total > std::numeric_limits<std::size_t>::max() / dimension) {
+        if (size_ > std::numeric_limits<std::size_t>::max() / dimension) {
             throw std::overflow_error("Tensor size overflow");
         }
 
-        total *= dimension;
+        size_ *= dimension;
     }
 
-    data_.resize(total, 0.0f);
+    data_ = MemoryPool::instance().allocate(size_);
+}
+
+Tensor::~Tensor() {
+    MemoryPool::instance().deallocate(data_, size_);
+}
+Tensor::Tensor(const Tensor& other)
+    : data_(MemoryPool::instance().allocate(other.size_)),
+      shape_(other.shape_),
+      size_(other.size_) {
+
+    for (std::size_t i = 0; i < size_; ++i) {
+        data_[i] = other.data_[i];
+    }
+}
+
+Tensor& Tensor::operator=(const Tensor& other) {
+    if (this != &other) {
+        float* new_data = MemoryPool::instance().allocate(other.size_);
+
+        for (std::size_t i = 0; i < other.size_; ++i) {
+            new_data[i] = other.data_[i];
+        }
+
+        MemoryPool::instance().deallocate(data_, size_);
+
+        data_ = new_data;
+        shape_ = other.shape_;
+        size_ = other.size_;
+    }
+
+    return *this;
+}
+Tensor::Tensor(Tensor&& other) noexcept
+    : data_(other.data_),
+      shape_(std::move(other.shape_)),
+      size_(other.size_) {
+
+    other.data_ = nullptr;
+    other.size_ = 0;
+}
+
+Tensor& Tensor::operator=(Tensor&& other) noexcept {
+    if (this != &other) {
+        MemoryPool::instance().deallocate(data_, size_);
+
+        data_ = other.data_;
+        shape_ = std::move(other.shape_);
+        size_ = other.size_;
+
+        other.data_ = nullptr;
+        other.size_ = 0;
+    }
+
+    return *this;
 }
 
 const std::vector<std::size_t>& Tensor::shape() const {
@@ -33,16 +88,23 @@ const std::vector<std::size_t>& Tensor::shape() const {
 }
 
 std::size_t Tensor::size() const {
-    return data_.size();
+    return size_;
 }
 
 float& Tensor::operator[](std::size_t index) {
-    return data_.at(index);
+    if (index >= size_) {
+        throw std::out_of_range("Tensor index out of range");
+    }
+
+    return data_[index];
 }
 
 const float& Tensor::operator[](std::size_t index) const {
-    return data_.at(index);
+    if (index >= size_) {
+        throw std::out_of_range("Tensor index out of range");
+    }
+
+    return data_[index];
 }
 
 }
-
