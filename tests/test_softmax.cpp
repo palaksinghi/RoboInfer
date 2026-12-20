@@ -1,28 +1,79 @@
 #include "roboinfer/ops.hpp"
+
 #include <iostream>
-#include <cassert>
 #include <cmath>
+#include <stdexcept>
+#include <string>
 
-int main() {
+using namespace roboinfer;
 
-    roboinfer::Tensor input({3});
+void check(bool condition, const std::string& message) {
+    if (!condition) {
+        throw std::runtime_error(message);
+    }
+}
 
-    input[0] = 2.0f;
-    input[1] = 1.0f;
-    input[2] = 0.1f;
+void test_softmax(
+    const std::vector<float>& values,
+    const std::string& name
+) {
+    Tensor input({values.size()});
 
-    roboinfer::Tensor output = roboinfer::softmax(input);
+    for (std::size_t i = 0; i < values.size(); ++i) {
+        input[i] = values[i];
+    }
+
+    Tensor output = softmax(input);
 
     float sum = 0.0f;
 
-    for (int i = 0; i < 3; i++) {
-        std::cout << output[i] << " ";
+    for (std::size_t i = 0; i < output.size(); ++i) {
+        check(std::isfinite(output[i]),
+              name + ": output is not finite");
+
+        check(output[i] >= 0.0f && output[i] <= 1.0f,
+              name + ": probability out of range");
+
         sum += output[i];
     }
 
-    assert(std::abs(sum - 1.0f) < 1e-5);
+    check(std::abs(sum - 1.0f) < 1e-5f,
+          name + ": probabilities do not sum to 1");
 
-    std::cout << "\nSoftmax tests passed!\n";
+    std::cout << "Passed: " << name << '\n';
+}
+
+int main() {
+    try {
+        test_softmax({2.0f, 1.0f, 0.1f}, "Normal inputs");
+
+        test_softmax(
+            {1000.0f, 1001.0f, 1002.0f},
+            "Large positive inputs"
+        );
+
+        test_softmax(
+            {-1000.0f, -1001.0f, -1002.0f},
+            "Large negative inputs"
+        );
+
+        test_softmax(
+            {0.0f, 0.0f, 0.0f},
+            "Equal inputs"
+        );
+
+        test_softmax(
+            {10000.0f, -10000.0f, 0.0f},
+            "Extreme input range"
+        );
+
+        std::cout << "\nAll Softmax tests passed!\n";
+    }
+    catch (const std::exception& e) {
+        std::cerr << "Softmax test failed: "
+                  << e.what() << '\n';
+        return 1;
+    }
 
     return 0;
 }
