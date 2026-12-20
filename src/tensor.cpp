@@ -27,6 +27,9 @@ Tensor::Tensor(const std::vector<std::size_t>& shape)
     }
 
     data_ = MemoryPool::instance().allocate(size_);
+   for (std::size_t i = 0; i < size_; ++i) {
+        data_[i] = 0.0f;
+   }
 }
 
 Tensor::~Tensor() {

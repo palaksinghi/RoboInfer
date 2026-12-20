@@ -6,6 +6,15 @@
 
 int main() {
     // Test 1: Allocation and reuse
+    float* reused = roboinfer::MemoryPool::instance().allocate(10);
+    for (int i = 0; i < 10; ++i) {
+        reused[i] = 99.0f;
+    }
+    roboinfer::MemoryPool::instance().deallocate(reused, 10);
+    roboinfer::Tensor fresh({10});
+    for (int i = 0; i < 10; ++i) {
+        assert(fresh[i] == 0.0f);
+    }
     float* first = roboinfer::MemoryPool::instance().allocate(10);
     assert(first != nullptr);
 
