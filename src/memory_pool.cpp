@@ -27,13 +27,23 @@ float* MemoryPool::allocate(std::size_t count) {
     return new float[count]();
 }
 
-void MemoryPool::deallocate(float* pointer, std::size_t count) {
+void MemoryPool::deallocate(
+    float* pointer,
+    std::size_t count
+) noexcept {
+
     if (pointer == nullptr) {
         return;
     }
 
-    std::lock_guard<std::mutex> lock(mutex_);
-    free_blocks_[count].push_back(pointer);
+    try {
+        std::lock_guard<std::mutex> lock(mutex_);
+        free_blocks_[count].push_back(pointer);
+    }
+    catch (...) {
+        // If caching fails, release the memory directly.
+        delete[] pointer;
+    }
 }
 
 MemoryPool::~MemoryPool() {

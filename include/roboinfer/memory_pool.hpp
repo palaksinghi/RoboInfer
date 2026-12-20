@@ -22,8 +22,7 @@ public:
     static MemoryPool& instance();
 
     float* allocate(std::size_t count);
-    void deallocate(float* pointer, std::size_t count);
-
+    void deallocate(float* pointer, std::size_t count) noexcept;
     ~MemoryPool();
 };
 

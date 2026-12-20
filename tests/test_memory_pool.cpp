@@ -1,77 +1,83 @@
-#include "roboinfer/thread_pool.hpp"
+#include "roboinfer/memory_pool.hpp"
 
 #include <iostream>
-#include <atomic>
-#include <cassert>
 #include <stdexcept>
+#include <atomic>
+#include <thread>
 #include <vector>
 
+using namespace roboinfer;
+
+void check(bool condition, const char* message) {
+    if (!condition) {
+        throw std::runtime_error(message);
+    }
+}
+
 int main() {
+    try {
+        MemoryPool& pool = MemoryPool::instance();
 
-    // Test 1: Tasks execute successfully
-    {
-        roboinfer::ThreadPool pool(4);
-        std::atomic<int> counter{0};
+        // Test 1: Allocation
+        float* first = pool.allocate(100);
+        check(first != nullptr, "Allocation returned null");
 
-        std::vector<std::future<void>> futures;
-
-        for (int i = 0; i < 100; i++) {
-            futures.push_back(pool.enqueue([&counter]() {
-                counter++;
-            }));
+        for (int i = 0; i < 100; ++i) {
+            first[i] = static_cast<float>(i);
         }
 
-        for (auto& future : futures) {
-            future.get();
+        // Test 2: Deallocation and reuse
+        pool.deallocate(first, 100);
+
+        float* reused = pool.allocate(100);
+        check(reused == first, "Memory block was not reused");
+
+        pool.deallocate(reused, 100);
+
+        // Test 3: Zero-sized allocation
+        check(pool.allocate(0) == nullptr,
+              "Zero-sized allocation should return null");
+
+        // Test 4: Concurrent allocations
+        constexpr int thread_count = 8;
+        constexpr int iterations = 1000;
+
+        std::atomic<bool> failed{false};
+        std::vector<std::thread> threads;
+
+        for (int t = 0; t < thread_count; ++t) {
+            threads.emplace_back([&pool, &failed]() {
+                for (int i = 0; i < iterations; ++i) {
+                    float* ptr = pool.allocate(64);
+
+                    if (ptr == nullptr) {
+                        failed = true;
+                        continue;
+                    }
+
+                    ptr[0] = 42.0f;
+                    pool.deallocate(ptr, 64);
+                }
+            });
         }
 
-        assert(counter == 100);
-    }
-
-    // Test 2: Return values are propagated
-    {
-        roboinfer::ThreadPool pool(2);
-
-        auto result = pool.enqueue([]() {
-            return 42;
-        });
-
-        assert(result.get() == 42);
-    }
-
-    // Test 3: Exceptions are propagated through futures
-    {
-        roboinfer::ThreadPool pool(2);
-
-        auto result = pool.enqueue([]() -> int {
-            throw std::runtime_error("Expected test exception");
-        });
-
-        bool caught = false;
-
-        try {
-            result.get();
-        } catch (const std::runtime_error&) {
-            caught = true;
+        for (auto& thread : threads) {
+            thread.join();
         }
 
-        assert(caught);
+        check(!failed, "Concurrent allocation failed");
+
+        std::cout << "Allocation test passed\n";
+        std::cout << "Memory reuse test passed\n";
+        std::cout << "Zero-size allocation test passed\n";
+        std::cout << "Concurrent allocation test passed\n";
+        std::cout << "\nAll MemoryPool tests passed!\n";
     }
-
-    // Test 4: Zero workers must be rejected
-    {
-        bool caught = false;
-
-        try {
-            roboinfer::ThreadPool pool(0);
-        } catch (const std::invalid_argument&) {
-            caught = true;
-        }
-
-        assert(caught);
+    catch (const std::exception& e) {
+        std::cerr << "MemoryPool test failed: "
+                  << e.what() << '\n';
+        return 1;
     }
-
-    std::cout << "All MemoryPool tests passed!\n";
 
     return 0;
 }
