@@ -73,7 +73,13 @@ Tensor matmul(const Tensor& A, const Tensor& B) {
             }
         }
     };
+   // Avoid thread creation overhead for small matrices.
+std::size_t work = rows_A * cols_A * cols_B;
 
+if (work < 1000000) {
+    compute_rows(0, rows_A);
+    return C;
+}
     std::vector<std::thread> workers;
 
     std::size_t rows_per_thread = rows_A / num_threads;
