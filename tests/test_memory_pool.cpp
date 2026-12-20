@@ -71,7 +71,7 @@ int main() {
         assert(caught);
     }
 
-    std::cout << "All ThreadPool tests passed!\n";
+    std::cout << "All MemoryPool tests passed!\n";
 
     return 0;
 }
