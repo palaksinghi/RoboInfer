@@ -5,6 +5,8 @@
 #include <cmath>
 #include <stdexcept>
 #include <cstddef>
+#include <random>
+#include <vector>
 
 using namespace roboinfer;
 
@@ -52,13 +54,11 @@ void test_rectangular_matmul() {
     Tensor A({3, 5});
     Tensor B({5, 7});
 
-    for (std::size_t i = 0; i < A.size(); ++i) {
+    for (std::size_t i = 0; i < A.size(); ++i)
         A[i] = static_cast<float>(static_cast<int>(i % 13) - 6) * 0.1f;
-    }
 
-    for (std::size_t i = 0; i < B.size(); ++i) {
+    for (std::size_t i = 0; i < B.size(); ++i)
         B[i] = static_cast<float>(static_cast<int>(i % 11) - 5) * 0.2f;
-    }
 
     Tensor C = matmul(A, B);
 
@@ -66,9 +66,8 @@ void test_rectangular_matmul() {
         for (std::size_t c = 0; c < 7; ++c) {
             float expected = 0.0f;
 
-            for (std::size_t k = 0; k < 5; ++k) {
+            for (std::size_t k = 0; k < 5; ++k)
                 expected += A[r * 5 + k] * B[k * 7 + c];
-            }
 
             check_close(C[r * 7 + c], expected);
         }
@@ -79,13 +78,11 @@ void test_tiled_matmul() {
     Tensor A({16, 32});
     Tensor B({32, 24});
 
-    for (std::size_t i = 0; i < A.size(); ++i) {
+    for (std::size_t i = 0; i < A.size(); ++i)
         A[i] = static_cast<float>(static_cast<int>(i % 7) - 3) * 0.1f;
-    }
 
-    for (std::size_t i = 0; i < B.size(); ++i) {
+    for (std::size_t i = 0; i < B.size(); ++i)
         B[i] = static_cast<float>(static_cast<int>(i % 9) - 4) * 0.1f;
-    }
 
     Tensor C = matmul(A, B);
 
@@ -93,9 +90,8 @@ void test_tiled_matmul() {
         for (std::size_t c = 0; c < 24; ++c) {
             float expected = 0.0f;
 
-            for (std::size_t k = 0; k < 32; ++k) {
+            for (std::size_t k = 0; k < 32; ++k)
                 expected += A[r * 32 + k] * B[k * 24 + c];
-            }
 
             check_close(C[r * 24 + c], expected);
         }
@@ -106,13 +102,11 @@ void test_parallel_matmul() {
     Tensor A({64, 128});
     Tensor B({128, 128});
 
-    for (std::size_t i = 0; i < A.size(); ++i) {
+    for (std::size_t i = 0; i < A.size(); ++i)
         A[i] = static_cast<float>(static_cast<int>(i % 13) - 6) * 0.01f;
-    }
 
-    for (std::size_t i = 0; i < B.size(); ++i) {
+    for (std::size_t i = 0; i < B.size(); ++i)
         B[i] = static_cast<float>(static_cast<int>(i % 11) - 5) * 0.01f;
-    }
 
     Tensor C = matmul(A, B);
 
@@ -120,11 +114,54 @@ void test_parallel_matmul() {
         for (std::size_t c : {0U, 31U, 127U}) {
             float expected = 0.0f;
 
-            for (std::size_t k = 0; k < 128; ++k) {
+            for (std::size_t k = 0; k < 128; ++k)
                 expected += A[r * 128 + k] * B[k * 128 + c];
-            }
 
             check_close(C[r * 128 + c], expected);
+        }
+    }
+}
+
+// Randomized comparison against a simple scalar reference.
+void test_randomized_matmul() {
+    std::mt19937 generator(42);
+    std::uniform_real_distribution<float> distribution(-1.0f, 1.0f);
+
+    const std::vector<std::vector<std::size_t>> shapes = {
+        {1, 7, 5},
+        {3, 11, 9},
+        {8, 16, 12},
+        {16, 32, 24},
+        {32, 64, 48},
+        {64, 128, 128},
+        {40, 73, 35}
+    };
+
+    for (const auto& shape : shapes) {
+        std::size_t rows = shape[0];
+        std::size_t inner = shape[1];
+        std::size_t cols = shape[2];
+
+        Tensor A({rows, inner});
+        Tensor B({inner, cols});
+
+        for (std::size_t i = 0; i < A.size(); ++i)
+            A[i] = distribution(generator);
+
+        for (std::size_t i = 0; i < B.size(); ++i)
+            B[i] = distribution(generator);
+
+        Tensor C = matmul(A, B);
+
+        for (std::size_t r = 0; r < rows; ++r) {
+            for (std::size_t c = 0; c < cols; ++c) {
+                float expected = 0.0f;
+
+                for (std::size_t k = 0; k < inner; ++k)
+                    expected += A[r * inner + k] * B[k * cols + c];
+
+                check_close(C[r * cols + c], expected);
+            }
         }
     }
 }
@@ -150,6 +187,7 @@ int main() {
     test_rectangular_matmul();
     test_tiled_matmul();
     test_parallel_matmul();
+    test_randomized_matmul();
     test_invalid_dimensions();
 
     std::cout << "All MatMul tests passed!" << std::endl;
