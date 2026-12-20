@@ -2,77 +2,114 @@
 
 #include <iostream>
 #include <atomic>
-#include <cassert>
 #include <stdexcept>
 #include <vector>
-#include <future>
+
+using namespace roboinfer;
+
+void check(bool condition, const char* message) {
+    if (!condition) {
+        throw std::runtime_error(message);
+    }
+}
 
 int main() {
+    try {
+        // Test 1: All submitted tasks execute.
+        {
+            ThreadPool pool(4);
+            std::atomic<int> counter{0};
+            std::vector<std::future<void>> futures;
 
-    // Test 1: Verify that all submitted tasks execute
-    {
-        roboinfer::ThreadPool pool(4);
-        std::atomic<int> counter{0};
+            for (int i = 0; i < 100; ++i) {
+                futures.push_back(pool.enqueue([&counter]() {
+                    counter++;
+                }));
+            }
 
-        std::vector<std::future<void>> futures;
+            for (auto& future : futures) {
+                future.get();
+            }
 
-        for (int i = 0; i < 100; i++) {
-            futures.push_back(pool.enqueue([&counter]() {
-                counter++;
-            }));
+            check(counter == 100, "Not all tasks executed");
         }
 
-        for (auto& future : futures) {
-            future.get();
+        // Test 2: Return values are propagated.
+        {
+            ThreadPool pool(2);
+
+            auto result = pool.enqueue([]() {
+                return 42;
+            });
+
+            check(result.get() == 42, "Incorrect return value");
         }
 
-        assert(counter == 100);
-    }
+        // Test 3: Exceptions are propagated.
+        {
+            ThreadPool pool(2);
 
-    // Test 2: Verify return values
-    {
-        roboinfer::ThreadPool pool(2);
+            auto result = pool.enqueue([]() -> int {
+                throw std::runtime_error("Expected exception");
+            });
 
-        auto result = pool.enqueue([]() {
-            return 42;
-        });
+            bool caught = false;
 
-        assert(result.get() == 42);
-    }
+            try {
+                result.get();
+            }
+            catch (const std::runtime_error&) {
+                caught = true;
+            }
 
-    // Test 3: Verify exception propagation
-    {
-        roboinfer::ThreadPool pool(2);
-
-        auto result = pool.enqueue([]() -> int {
-            throw std::runtime_error("Expected test exception");
-        });
-
-        bool caught = false;
-
-        try {
-            result.get();
-        } catch (const std::runtime_error&) {
-            caught = true;
+            check(caught, "Task exception was not propagated");
         }
 
-        assert(caught);
-    }
+        // Test 4: Zero workers are rejected.
+        {
+            bool caught = false;
 
-    // Test 4: Verify zero workers are rejected
-    {
-        bool caught = false;
+            try {
+                ThreadPool pool(0);
+            }
+            catch (const std::invalid_argument&) {
+                caught = true;
+            }
 
-        try {
-            roboinfer::ThreadPool pool(0);
-        } catch (const std::invalid_argument&) {
-            caught = true;
+            check(caught, "Zero-worker pool was accepted");
         }
 
-        assert(caught);
-    }
+        // Test 5: Destructor waits for queued tasks.
+        {
+            std::atomic<int> counter{0};
 
-    std::cout << "All ThreadPool tests passed!\n";
+            {
+                ThreadPool pool(2);
+
+                for (int i = 0; i < 500; ++i) {
+                    pool.enqueue([&counter]() {
+                        counter++;
+                    });
+                }
+            }
+
+            check(counter == 500,
+                  "Destructor did not finish queued tasks");
+        }
+
+        std::cout << "Task execution passed\n";
+        std::cout << "Return value test passed\n";
+        std::cout << "Exception propagation passed\n";
+        std::cout << "Zero-worker rejection passed\n";
+        std::cout << "Shutdown drain test passed\n";
+
+        std::cout << "\nAll ThreadPool tests passed!\n";
+    }
+    catch (const std::exception& e) {
+        std::cerr << "ThreadPool test failed: "
+                  << e.what() << '\n';
+        return 1;
+    }
 
     return 0;
 }
