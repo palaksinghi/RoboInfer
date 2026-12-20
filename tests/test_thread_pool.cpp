@@ -4,6 +4,7 @@
 #include <atomic>
 #include <stdexcept>
 #include <vector>
+#include <thread>
 
 using namespace roboinfer;
 
@@ -27,25 +28,21 @@ int main() {
                 }));
             }
 
-            for (auto& future : futures) {
+            for (auto& future : futures)
                 future.get();
-            }
 
             check(counter == 100, "Not all tasks executed");
         }
 
-        // Test 2: Return values are propagated.
+        // Test 2: Return values.
         {
             ThreadPool pool(2);
-
-            auto result = pool.enqueue([]() {
-                return 42;
-            });
+            auto result = pool.enqueue([]() { return 42; });
 
             check(result.get() == 42, "Incorrect return value");
         }
 
-        // Test 3: Exceptions are propagated.
+        // Test 3: Exception propagation.
         {
             ThreadPool pool(2);
 
@@ -57,29 +54,27 @@ int main() {
 
             try {
                 result.get();
-            }
-            catch (const std::runtime_error&) {
+            } catch (const std::runtime_error&) {
                 caught = true;
             }
 
             check(caught, "Task exception was not propagated");
         }
 
-        // Test 4: Zero workers are rejected.
+        // Test 4: Zero workers rejected.
         {
             bool caught = false;
 
             try {
                 ThreadPool pool(0);
-            }
-            catch (const std::invalid_argument&) {
+            } catch (const std::invalid_argument&) {
                 caught = true;
             }
 
             check(caught, "Zero-worker pool was accepted");
         }
 
-        // Test 5: Destructor waits for queued tasks.
+        // Test 5: Destructor drains queued tasks.
         {
             std::atomic<int> counter{0};
 
@@ -93,17 +88,47 @@ int main() {
                 }
             }
 
-            check(counter == 500,
-                  "Destructor did not finish queued tasks");
+            check(counter == 500, "Destructor did not finish queued tasks");
         }
 
-        std::cout << "Task execution passed\n";
-        std::cout << "Return value test passed\n";
-        std::cout << "Exception propagation passed\n";
-        std::cout << "Zero-worker rejection passed\n";
-        std::cout << "Shutdown drain test passed\n";
+        // Test 6: Multiple producers submit concurrently.
+        {
+            constexpr int producers = 8;
+            constexpr int tasks_per_producer = 1000;
 
-        std::cout << "\nAll ThreadPool tests passed!\n";
+            ThreadPool pool(4);
+            std::atomic<int> counter{0};
+
+            std::vector<std::thread> producer_threads;
+            std::vector<std::vector<std::future<void>>> futures(producers);
+
+            for (int p = 0; p < producers; ++p) {
+                producer_threads.emplace_back([&, p]() {
+                    for (int i = 0; i < tasks_per_producer; ++i) {
+                        futures[p].push_back(
+                            pool.enqueue([&counter]() {
+                                counter.fetch_add(1);
+                            })
+                        );
+                    }
+                });
+            }
+
+            for (auto& thread : producer_threads)
+                thread.join();
+
+            for (auto& producer_futures : futures) {
+                for (auto& future : producer_futures)
+                    future.get();
+            }
+
+            check(
+                counter == producers * tasks_per_producer,
+                "Concurrent task submission failed"
+            );
+        }
+
+        std::cout << "All ThreadPool tests passed!\n";
     }
     catch (const std::exception& e) {
         std::cerr << "ThreadPool test failed: "
