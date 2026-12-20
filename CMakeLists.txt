@@ -49,3 +49,7 @@ target_link_libraries(test_memory_pool roboinfer)
 
 add_executable(benchmark_memory_pool benchmarks/benchmark_memory_pool.cpp)
 target_link_libraries(benchmark_memory_pool roboinfer)
+add_executable(benchmark_tensor benchmarks/benchmark_tensor.cpp)
+target_link_libraries(benchmark_tensor roboinfer)
+add_executable(benchmark_inference benchmarks/benchmark_inference.cpp)
+target_link_libraries(benchmark_inference roboinfer)
