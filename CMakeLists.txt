@@ -1,7 +1,7 @@
 cmake_minimum_required(VERSION 3.16)
 
 project(RoboInfer LANGUAGES CXX)
-
+find_package(Threads REQUIRED)
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 add_compile_options(-O3 -mavx2 -mfma)
@@ -14,7 +14,7 @@ add_library(roboinfer
     src/io.cpp
 )
 target_include_directories(roboinfer PUBLIC include)
-
+target_link_libraries(roboinfer PUBLIC Threads::Threads)
 add_executable(test_tensor tests/test_tensor.cpp)
 target_link_libraries(test_tensor PRIVATE roboinfer)
 

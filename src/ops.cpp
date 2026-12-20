@@ -3,7 +3,7 @@
 #include <cmath>
 #include <algorithm>
 #include <immintrin.h>
-
+#include <thread>
 namespace roboinfer {
 
 // Matrix Multiplication (Cache-friendly)
@@ -27,30 +27,73 @@ Tensor matmul(const Tensor& A, const Tensor& B) {
 
     Tensor C({rows_A, cols_B});
 
-    for (std::size_t i = 0; i < rows_A; i++) {
+    unsigned int num_threads = std::thread::hardware_concurrency();
 
-        for (std::size_t k = 0; k < cols_A; k++) {
+    if (num_threads == 0) {
+        num_threads = 1;
+    }
 
-            __m256 a = _mm256_set1_ps(A[i * cols_A + k]);
+    num_threads = std::min(
+        static_cast<std::size_t>(num_threads),
+        rows_A
+    );
 
-            std::size_t j = 0;
+    auto compute_rows = [&](std::size_t start, std::size_t end) {
 
-            for (; j + 8 <= cols_B; j += 8) {
+        for (std::size_t i = start; i < end; i++) {
 
-                __m256 b = _mm256_loadu_ps(&B[k * cols_B + j]);
+            for (std::size_t k = 0; k < cols_A; k++) {
 
-                __m256 c = _mm256_loadu_ps(&C[i * cols_B + j]);
+                __m256 a = _mm256_set1_ps(A[i * cols_A + k]);
 
-                c = _mm256_fmadd_ps(a, b, c);
+                std::size_t j = 0;
 
-                _mm256_storeu_ps(&C[i * cols_B + j], c);
-            }
+                for (; j + 8 <= cols_B; j += 8) {
 
-            for (; j < cols_B; j++) {
-                C[i * cols_B + j] +=
-                    A[i * cols_A + k] * B[k * cols_B + j];
+                    __m256 b = _mm256_loadu_ps(
+                        &B[k * cols_B + j]
+                    );
+
+                    __m256 c = _mm256_loadu_ps(
+                        &C[i * cols_B + j]
+                    );
+
+                    c = _mm256_fmadd_ps(a, b, c);
+
+                    _mm256_storeu_ps(
+                        &C[i * cols_B + j], c
+                    );
+                }
+
+                for (; j < cols_B; j++) {
+                    C[i * cols_B + j] +=
+                        A[i * cols_A + k] *
+                        B[k * cols_B + j];
+                }
             }
         }
+    };
+
+    std::vector<std::thread> workers;
+
+    std::size_t rows_per_thread = rows_A / num_threads;
+    std::size_t extra_rows = rows_A % num_threads;
+
+    std::size_t start = 0;
+
+    for (unsigned int t = 0; t < num_threads; t++) {
+
+        std::size_t count = rows_per_thread + (t < extra_rows);
+
+        std::size_t end = start + count;
+
+        workers.emplace_back(compute_rows, start, end);
+
+        start = end;
+    }
+
+    for (auto& worker : workers) {
+        worker.join();
     }
 
     return C;
