@@ -1,0 +1,43 @@
+cmake_minimum_required(VERSION 3.16)
+
+project(RoboInfer LANGUAGES CXX)
+
+set(CMAKE_CXX_STANDARD 17)
+set(CMAKE_CXX_STANDARD_REQUIRED ON)
+add_compile_options(-O3 -mavx2 -mfma)
+set(CMAKE_BUILD_TYPE Release)
+
+add_library(roboinfer
+    src/tensor.cpp
+    src/ops.cpp
+    src/model.cpp
+    src/io.cpp
+)
+target_include_directories(roboinfer PUBLIC include)
+
+add_executable(test_tensor tests/test_tensor.cpp)
+target_link_libraries(test_tensor PRIVATE roboinfer)
+
+add_executable(test_matmul tests/test_matmul.cpp)
+target_link_libraries(test_matmul PRIVATE roboinfer)
+
+add_executable(test_relu tests/test_relu.cpp)
+target_link_libraries(test_relu PRIVATE roboinfer)
+
+add_executable(test_softmax tests/test_softmax.cpp)
+target_link_libraries(test_softmax PRIVATE roboinfer)
+
+add_executable(test_linear tests/test_linear.cpp)
+target_link_libraries(test_linear PRIVATE roboinfer)
+
+add_executable(test_model tests/test_model.cpp)
+target_link_libraries(test_model PRIVATE roboinfer)
+
+add_executable(test_io tests/test_io.cpp)
+target_link_libraries(test_io PRIVATE roboinfer)
+
+add_executable(roboinfer_app src/main.cpp)
+target_link_libraries(roboinfer_app PRIVATE roboinfer)
+
+add_executable(benchmark_matmul benchmarks/benchmark_matmul.cpp)
+target_link_libraries(benchmark_matmul PRIVATE roboinfer)

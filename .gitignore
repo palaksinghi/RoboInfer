@@ -1,0 +1,15 @@
+# Build files
+build/
+
+# Compiled binaries and object files
+*.o
+*.a
+*.so
+*.out
+
+# IDE files
+.vscode/
+.idea/
+
+# System files
+.DS_Store
