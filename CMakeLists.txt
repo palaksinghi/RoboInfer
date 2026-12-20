@@ -59,3 +59,18 @@ add_executable(benchmark_profile benchmarks/benchmark_profile.cpp)
 target_link_libraries(benchmark_profile roboinfer)
 add_executable(test_thread_pool tests/test_thread_pool.cpp)
 target_link_libraries(test_thread_pool PRIVATE roboinfer)
+set(TEST_TARGETS
+    test_tensor
+    test_matmul
+    test_relu
+    test_softmax
+    test_linear
+    test_model
+    test_io
+    test_memory_pool
+    test_thread_pool
+)
+
+foreach(test_target IN LISTS TEST_TARGETS)
+    target_compile_options(${test_target} PRIVATE -UNDEBUG)
+endforeach()
