@@ -40,39 +40,47 @@ Tensor matmul(const Tensor& A, const Tensor& B) {
 
     auto compute_rows = [&](std::size_t start, std::size_t end) {
 
-        for (std::size_t i = start; i < end; i++) {
+    for (std::size_t i = start; i < end; i++) {
+
+        std::size_t j = 0;
+
+        // Process 8 output columns at a time
+        for (; j + 8 <= cols_B; j += 8) {
+
+            __m256 acc = _mm256_setzero_ps();
 
             for (std::size_t k = 0; k < cols_A; k++) {
 
-                __m256 a = _mm256_set1_ps(A[i * cols_A + k]);
+                __m256 a = _mm256_set1_ps(
+                    A[i * cols_A + k]
+                );
 
-                std::size_t j = 0;
+                __m256 b = _mm256_loadu_ps(
+                    &B[k * cols_B + j]
+                );
 
-                for (; j + 8 <= cols_B; j += 8) {
-
-                    __m256 b = _mm256_loadu_ps(
-                        &B[k * cols_B + j]
-                    );
-
-                    __m256 c = _mm256_loadu_ps(
-                        &C[i * cols_B + j]
-                    );
-
-                    c = _mm256_fmadd_ps(a, b, c);
-
-                    _mm256_storeu_ps(
-                        &C[i * cols_B + j], c
-                    );
-                }
-
-                for (; j < cols_B; j++) {
-                    C[i * cols_B + j] +=
-                        A[i * cols_A + k] *
-                        B[k * cols_B + j];
-                }
+                acc = _mm256_fmadd_ps(a, b, acc);
             }
+
+            _mm256_storeu_ps(
+                &C[i * cols_B + j], acc
+            );
         }
-    };
+
+        // Handle remaining columns
+        for (; j < cols_B; j++) {
+
+            float sum = 0.0f;
+
+            for (std::size_t k = 0; k < cols_A; k++) {
+                sum += A[i * cols_A + k] *
+                       B[k * cols_B + j];
+            }
+
+            C[i * cols_B + j] = sum;
+        }
+    }
+};
    // Avoid thread creation overhead for small matrices.
 std::size_t work = rows_A * cols_A * cols_B;
 
