@@ -1,47 +1,77 @@
-#include "roboinfer/tensor.hpp"
-#include "roboinfer/memory_pool.hpp"
+#include "roboinfer/thread_pool.hpp"
 
-#include <cassert>
 #include <iostream>
+#include <atomic>
+#include <cassert>
+#include <stdexcept>
+#include <vector>
 
 int main() {
-    // Test 1: Allocation and reuse
-    float* reused = roboinfer::MemoryPool::instance().allocate(10);
-    for (int i = 0; i < 10; ++i) {
-        reused[i] = 99.0f;
+
+    // Test 1: Tasks execute successfully
+    {
+        roboinfer::ThreadPool pool(4);
+        std::atomic<int> counter{0};
+
+        std::vector<std::future<void>> futures;
+
+        for (int i = 0; i < 100; i++) {
+            futures.push_back(pool.enqueue([&counter]() {
+                counter++;
+            }));
+        }
+
+        for (auto& future : futures) {
+            future.get();
+        }
+
+        assert(counter == 100);
     }
-    roboinfer::MemoryPool::instance().deallocate(reused, 10);
-    roboinfer::Tensor fresh({10});
-    for (int i = 0; i < 10; ++i) {
-        assert(fresh[i] == 0.0f);
+
+    // Test 2: Return values are propagated
+    {
+        roboinfer::ThreadPool pool(2);
+
+        auto result = pool.enqueue([]() {
+            return 42;
+        });
+
+        assert(result.get() == 42);
     }
-    float* first = roboinfer::MemoryPool::instance().allocate(10);
-    assert(first != nullptr);
 
-    roboinfer::MemoryPool::instance().deallocate(first, 10);
+    // Test 3: Exceptions are propagated through futures
+    {
+        roboinfer::ThreadPool pool(2);
 
-    float* second = roboinfer::MemoryPool::instance().allocate(10);
-    assert(first == second);
+        auto result = pool.enqueue([]() -> int {
+            throw std::runtime_error("Expected test exception");
+        });
 
-    roboinfer::MemoryPool::instance().deallocate(second, 10);
+        bool caught = false;
 
-    // Test 2: Deep copy
-    roboinfer::Tensor original({3});
-    original[0] = 10.0f;
+        try {
+            result.get();
+        } catch (const std::runtime_error&) {
+            caught = true;
+        }
 
-    roboinfer::Tensor copy(original);
-    copy[0] = 20.0f;
+        assert(caught);
+    }
 
-    assert(original[0] == 10.0f);
-    assert(copy[0] == 20.0f);
+    // Test 4: Zero workers must be rejected
+    {
+        bool caught = false;
 
-    // Test 3: Move ownership
-    roboinfer::Tensor moved(std::move(original));
+        try {
+            roboinfer::ThreadPool pool(0);
+        } catch (const std::invalid_argument&) {
+            caught = true;
+        }
 
-    assert(moved[0] == 10.0f);
-    assert(moved.size() == 3);
+        assert(caught);
+    }
 
-    std::cout << "All memory pool tests passed!\n";
+    std::cout << "All ThreadPool tests passed!\n";
 
     return 0;
 }

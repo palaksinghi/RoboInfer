@@ -115,7 +115,7 @@ Tensor matmul(const Tensor& A, const Tensor& B) {
             }
         }
     };
-    
+
     auto compute_tiled = [&](std::size_t start,
                              std::size_t end) {
 
