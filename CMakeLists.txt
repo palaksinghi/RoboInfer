@@ -14,6 +14,8 @@ add_library(roboinfer
     src/io.cpp
     src/memory_pool.cpp
 )
+add_executable(benchmark_batch benchmarks/benchmark_batch.cpp)
+target_link_libraries(benchmark_batch roboinfer)
 
 target_include_directories(roboinfer PUBLIC include)
 target_link_libraries(roboinfer PUBLIC Threads::Threads)
