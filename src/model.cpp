@@ -32,12 +32,13 @@ Model::Model(
 // Execute the neural network
 Tensor Model::forward(const Tensor& input) {
 
-    Tensor hidden = linear(input, weights1_, bias1_);
+    // Fused Linear + Bias + ReLU
+    Tensor hidden = linear_relu(input, weights1_, bias1_);
 
-    hidden = relu(hidden);
-
+    // Output layer
     Tensor output = linear(hidden, weights2_, bias2_);
 
+    // Final probability distribution
     output = softmax(output);
 
     return output;

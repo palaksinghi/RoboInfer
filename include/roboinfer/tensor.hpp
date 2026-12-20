@@ -25,6 +25,14 @@ public:
 
     const std::vector<std::size_t>& shape() const;
     std::size_t size() const;
+    // Direct contiguous memory access
+    float* data() noexcept {
+        return data_;
+    }
+
+    const float* data() const noexcept {
+        return data_;
+    }
 
     float& operator[](std::size_t index);
     const float& operator[](std::size_t index) const;

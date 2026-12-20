@@ -1,50 +1,74 @@
 #include <iostream>
 #include <chrono>
+#include <vector>
+#include <cstddef>
 #include "roboinfer/ops.hpp"
+
+struct Shape {
+    int M;
+    int K;
+    int N;
+    const char* name;
+};
 
 int main() {
 
-    int sizes[] = {64, 128, 256, 512};
+    std::vector<Shape> shapes = {
+        {1, 784, 256, "First layer - batch 1"},
+        {1, 256, 10,  "Second layer - batch 1"},
+        {8, 784, 256, "First layer - batch 8"},
+        {32, 784, 256, "First layer - batch 32"},
+        {64, 784, 256, "First layer - batch 64"}
+    };
 
-    for (int N : sizes) {
+    volatile float checksum = 0.0f;
 
-        roboinfer::Tensor A({static_cast<std::size_t>(N), static_cast<std::size_t>(N)});
-        roboinfer::Tensor B({static_cast<std::size_t>(N), static_cast<std::size_t>(N)});
+    for (const auto& s : shapes) {
 
-        for (std::size_t i = 0; i < A.size(); i++) {
+        roboinfer::Tensor A({
+            static_cast<std::size_t>(s.M),
+            static_cast<std::size_t>(s.K)
+        });
+
+        roboinfer::Tensor B({
+            static_cast<std::size_t>(s.K),
+            static_cast<std::size_t>(s.N)
+        });
+
+        for (std::size_t i = 0; i < A.size(); i++)
             A[i] = 0.5f;
+
+        for (std::size_t i = 0; i < B.size(); i++)
             B[i] = 0.2f;
+
+        for (int i = 0; i < 10; i++) {
+            auto output = roboinfer::matmul(A, B);
+            checksum += output[0];
         }
 
-        // Warm-up
-        for (int i = 0; i < 5; i++) {
-            roboinfer::matmul(A, B);
-        }
+        const int iterations = 200;
 
-        const int iterations = 50;
-
-        auto start = std::chrono::high_resolution_clock::now();
+        auto start = std::chrono::steady_clock::now();
 
         for (int i = 0; i < iterations; i++) {
-            roboinfer::matmul(A, B);
+            auto output = roboinfer::matmul(A, B);
+            checksum += output[0];
         }
 
-        auto end = std::chrono::high_resolution_clock::now();
+        auto end = std::chrono::steady_clock::now();
 
-        double total_ms =
-            std::chrono::duration<double, std::milli>(end - start).count();
+        double avg_us =
+            std::chrono::duration<double, std::micro>(
+                end - start
+            ).count() / iterations;
 
-        double avg_ms = total_ms / iterations;
-
-        double operations = 2.0 * N * N * N;
-
-        double gflops = operations / (avg_ms * 1e6);
-
-        std::cout << "Size: " << N << "x" << N
-                  << " | Average: " << avg_ms << " ms"
-                  << " | GFLOPS: " << gflops
-                  << std::endl;
+        std::cout << s.name
+                  << " | " << s.M << "x" << s.K
+                  << " * " << s.K << "x" << s.N
+                  << " | " << avg_us << " us\n";
     }
+
+    std::cout << "Checksum: " << checksum << '\n';
 
     return 0;
 }

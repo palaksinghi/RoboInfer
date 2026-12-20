@@ -13,6 +13,12 @@ Tensor linear(
     const Tensor& weights,
     const Tensor& bias
 );
+Tensor linear_relu(
+    const Tensor& input,
+    const Tensor& weights,
+    const Tensor& bias
+);
+
 
 }
 
