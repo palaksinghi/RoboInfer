@@ -243,7 +243,10 @@ Tensor matmul(const Tensor& A, const Tensor& B) {
         ThreadPool& pool = get_thread_pool();
 
         const std::size_t threads =
-            std::min<std::size_t>(num_threads, rows_A);
+            rows_A >= 8
+                ? std::min<std::size_t>(num_threads, rows_A / 4)
+                : std::min<std::size_t>(num_threads, rows_A);
+        
 
         const std::size_t rows_per_thread =
             (rows_A + threads - 1) / threads;
